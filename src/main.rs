@@ -22,12 +22,11 @@ impl Color {
 mod board {
     pub const WIDTH: i32 = 8;
     pub const HEIGHT: i32 = 8;
+    pub const SIZE: i32 = WIDTH * HEIGHT;
 }
 
 #[derive(Debug, Clone, PartialEq)]
 struct Board {
-    now_turn: Color,
-    now_index: i32,
     black_board: u64,
     white_board: u64,
 }
@@ -37,7 +36,7 @@ impl Board {
     fn crd_to_bit(x: i32, y: i32) -> u64 {
         if !(0 <= x && x < board::WIDTH && 0 <= y && y < board::HEIGHT) {
             panic!("({}, {}) is out of the board.", x, y);
-        }        
+        }
         let mut mask: u64 = 0x8000000000000000;
         mask >>= x;
         mask >>= y * 8;
@@ -45,45 +44,43 @@ impl Board {
     }
 
     fn new(set: Option<(u64, u64)>) -> Self {
+        // for standerd setting
         let (set_black, set_white) = match set {
             None => (0x0000000810000000, 0x0000001008000000),
             Some((b, w)) => (b, w),
         };
         Board {
-            now_turn: Color::Black,
-            now_index: 1,
-            // for standerd setting
             black_board: set_black,
             white_board: set_white,
         }
     }
 
-    // (player_board, opponent_board)
-    fn turn_board(&self) -> (u64, u64) {
-        match self.now_turn {
-            Color::Empty => panic!("now_turn is Empty"),
+    // (me_board, you_board)
+    fn me_you_board(&self, me: Color) -> (u64, u64) {
+        match me {
             Color::Black => (self.black_board, self.white_board),
             Color::White => (self.white_board, self.black_board),
+            Color::Empty => panic!("me is Empty"),
         }
     }
 
-    // (player_board, opponent_board)
-    fn assign_turn_board(&mut self, turn_board: (u64, u64)) {
-        match self.now_turn {
-            Color::Empty => panic!("now_turn is Empty"),
+    // (me_board, you_board)
+    fn assign_me_you_board(&mut self, me_you_board: (u64, u64), me: Color) {
+        match me {
             Color::Black => {
-                self.black_board = turn_board.0;
-                self.white_board = turn_board.1;
-            },
+                self.black_board = me_you_board.0;
+                self.white_board = me_you_board.1;
+            }
             Color::White => {
-                self.black_board = turn_board.1;
-                self.white_board = turn_board.0;
-            },
+                self.black_board = me_you_board.1;
+                self.white_board = me_you_board.0;
+            }
+            Color::Empty => panic!("me is Empty"),
         }
     }
 
-    fn legal_board(&self) -> u64 {
-        let (player_board, opponent_board) = self.turn_board();
+    fn legal_board(&self, me: Color) -> u64 {
+        let (player_board, opponent_board) = self.me_you_board(me);
         let horizontal_watch_board = opponent_board & 0x7e7e7e7e7e7e7e7e;
         let vertical_watch_board = opponent_board & 0x00ffffffffffff00;
         let all_side_watch_board = opponent_board & 0x007e7e7e7e7e7e00;
@@ -103,7 +100,7 @@ impl Board {
             tmp_board |= horizontal_watch_board & (tmp_board >> 1);
         }
         legal_board |= blank_board & (tmp_board >> 1);
-        
+
         // down
         let mut tmp_board = vertical_watch_board & (player_board >> 8);
         for _ in 0..5 {
@@ -149,8 +146,8 @@ impl Board {
         legal_board
     }
 
-    fn can_put(&self, put: u64) -> bool {
-        (put & self.legal_board()) == put
+    fn can_put(&self, put: u64, me: Color) -> bool {
+        (put & self.legal_board(me)) == put
     }
 
     // direct = 0 or 1 or ... or 7
@@ -168,45 +165,41 @@ impl Board {
         }
     }
 
-    fn reverse(&mut self, put: u64) {
-        let mut turn_board = self.turn_board();
+    fn reverse(&mut self, put: u64, me: Color) {
+        let mut turn_board = self.me_you_board(me.clone());
         let mut rev = 0;
         for direct in 0..8 {
             let mut rev_ = 0;
             let mut mask = Board::transfer(put, direct);
-            while mask != 0 && (mask & self.turn_board().1) != 0 {
+            while mask != 0 && (mask & turn_board.1) != 0 {
                 rev_ |= mask;
                 mask = Board::transfer(mask, direct);
             }
-            if (mask & self.turn_board().0) != 0{
+            if (mask & turn_board.0) != 0 {
                 rev |= rev_;
             }
         }
         turn_board.0 ^= put | rev;
         turn_board.1 ^= rev;
-        self.now_index += 1;
-        self.assign_turn_board(turn_board);
+        self.assign_me_you_board(turn_board, me);
     }
 
-    fn is_pass(&self) -> bool {
-        let player_legal_board = self.legal_board();
-        let mut tmp_board = self.clone();
-        tmp_board.now_turn.oppose();
-        let opponent_legal_board = tmp_board.legal_board();
-        player_legal_board == 0x0000000000000000 && opponent_legal_board != 0x0000000000000000
+    fn is_pass(&self, me: Color) -> bool {
+        self.legal_board(me.clone()) == 0x0000000000000000
+            && self.legal_board(me.opposed()) != 0x0000000000000000
     }
 
     fn is_game_over(&self) -> bool {
-        let player_legal_board = self.legal_board();
-        let mut tmp_board = self.clone();
-        tmp_board.now_turn.oppose();
-        let opponent_legal_board = tmp_board.legal_board();
-        player_legal_board == 0x0000000000000000 && opponent_legal_board == 0x0000000000000000
+        self.legal_board(Color::Black) == 0x0000000000000000
+            && self.legal_board(Color::White) == 0x0000000000000000
     }
 
     // (black, white)
     fn get_result(&self) -> (i32, i32) {
-        (self.black_board.count_ones() as i32, self.white_board.count_ones() as i32)
+        (
+            self.black_board.count_ones() as i32,
+            self.white_board.count_ones() as i32,
+        )
     }
 
     fn print(&self) {
@@ -218,11 +211,11 @@ impl Board {
         let mut mask: u64 = 0x8000000000000000;
         for h in 0..board::HEIGHT {
             print!("{} ", h);
-            for v in 0..board::WIDTH {
-                match (self.black_board & mask, self.white_board & mask) {
-                    (0, 0) => print!(" ' "),
-                    (1, 0) => print!("x' "),
-                    (0, 1) => print!("o' "),
+            for _v in 0..board::WIDTH {
+                match (self.black_board & mask != 0, self.white_board & mask != 0) {
+                    (false, false) => print!(" ' "),
+                    (true, false) => print!("x' "),
+                    (false, true) => print!("o' "),
                     _ => panic!("Bit Board is wrong."),
                 }
                 mask >>= 1;
@@ -234,7 +227,161 @@ impl Board {
         println!("");
     }
 
-    // fn evaluate(&self, me )
+    // from black
+    fn evaluate(&self) -> i32 {
+        let (black, white) = self.get_result();
+        black - white
+    }
 }
 
-fn main() {}
+#[derive(Debug, Clone, PartialEq)]
+struct Game {
+    now_turn: Color,
+    board: Board,
+}
+
+impl Game {
+    fn new(set: Option<(u64, u64)>) -> Self {
+        Game {
+            now_turn: Color::Black,
+            board: Board::new(set),
+        }
+    }
+
+    // check: false is unsafe.
+    fn put(&mut self, x: i32, y: i32, check: bool) {
+        if !(0 <= x && x < board::WIDTH && 0 <= y && y < board::HEIGHT) {
+            panic!("({}, {}) is out of the board", x, y);
+        }
+        let crd = Board::crd_to_bit(x, y);
+        if check {
+            if !self.board.can_put(crd, self.now_turn.clone()) {
+                panic!("cannot put at ({}, {})", x, y);
+            }
+        }
+
+        self.board.reverse(crd, self.now_turn.clone());
+        self.now_turn.oppose();
+
+        if self.board.is_pass(self.now_turn.clone()) {
+            self.now_turn.oppose();
+        }
+    }
+
+    // from now_turn
+    fn evaluate(&self) -> i32 {
+        let (black, white) = self.board.get_result();
+        // from black
+        let tmp_eval = black - white;
+        match self.now_turn {
+            Color::Black => tmp_eval,
+            Color::White => -tmp_eval,
+            Color::Empty => panic!("now_turn is Empty."),
+        }
+    }
+}
+
+fn alphabeta(game: Game, depth: usize, alpha: i32, beta: i32) -> i32 {
+    if depth == 0 || game.board.is_game_over() {
+        return game.board.evaluate();
+    }
+
+    let legal_board = game.board.legal_board(game.now_turn.clone());
+
+    if legal_board == 0 {
+        let mut next_game = game.clone();
+        next_game.now_turn.oppose();
+        return alphabeta(next_game, depth - 1, alpha, beta);
+    }
+
+    match game.now_turn {
+        Color::Black => {
+            let mut mask: u64 = 0x8000000000000000;
+            let mut max_eval = i32::MIN;
+            for _i in 0..board::SIZE {
+                let crd = mask & game.board.legal_board(game.now_turn.clone());
+                if crd != 0 {
+                    let mut next_game = game.clone();
+                    next_game.board.reverse(crd, next_game.now_turn.clone());
+                    next_game.now_turn.oppose();
+
+                    let tmp_eval = alphabeta(next_game, depth - 1, alpha, beta);
+
+                    max_eval = max_eval.max(tmp_eval);
+                }
+                mask >>= 1;
+            }
+            return max_eval;
+        }
+        Color::White => {
+            let mut mask: u64 = 0x8000000000000000;
+            let mut min_eval = i32::MAX;
+            for _i in 0..board::SIZE {
+                let crd = mask & game.board.legal_board(game.now_turn.clone());
+                if crd != 0 {
+                    let mut next_game = game.clone();
+                    next_game.board.reverse(crd, next_game.now_turn.clone());
+                    next_game.now_turn.oppose();
+
+                    let tmp_eval = alphabeta(next_game, depth - 1, alpha, beta);
+
+                    min_eval = min_eval.min(tmp_eval);
+                }
+                mask >>= 1;
+            }
+            return min_eval;
+        }
+        Color::Empty => {
+            panic!("now_turn is Empty.")
+        }
+    }
+}
+
+fn search(game: &Game, depth: usize) -> u64 {
+    let legal_board = game.board.legal_board(game.now_turn.clone());
+    if legal_board == 0 {
+        panic!("CPU cannot put anywhere.");
+    }
+
+    let mut mask: u64 = 0x8000000000000000;
+    let mut best_move: u64 = 0x0000000000000000;
+    let mut best_eval = i32::MIN;
+
+    for _i in 0..board::SIZE {
+        let crd = mask & game.board.legal_board(game.now_turn.clone());
+        if crd != 0 {
+            let mut next_game = game.clone();
+            next_game.board.reverse(crd, next_game.now_turn.clone());
+            next_game.now_turn.oppose();
+
+            let eval = match game.now_turn.clone() {
+                Color::Black => alphabeta(next_game, depth - 1, i32::MIN, i32::MAX),
+                Color::White => -alphabeta(next_game, depth - 1, i32::MIN, i32::MAX),
+                Color::Empty => panic!("now_turn is Empty"),
+            };
+            if eval > best_eval {
+                best_move = crd;
+                best_eval = eval;
+            }
+        }
+        mask >>= 1;
+    }
+
+    best_move
+}
+
+fn main() {
+    let mut board = Board::new(Some((0, 0)));
+    let b1 = Board::crd_to_bit(3, 3);
+    let b2 = Board::crd_to_bit(4, 4);
+    let w1 = Board::crd_to_bit(3, 4);
+    let w2 = Board::crd_to_bit(4, 3);
+    board.print();
+    board.black_board |= b1 | b2;
+    board.print();
+    board.white_board |= w1 | w2;
+    board.print();
+    let crd = Board::crd_to_bit(2, 4);
+    board.reverse(crd, Color::Black);
+    board.print();
+}
