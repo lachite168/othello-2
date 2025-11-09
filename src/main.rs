@@ -320,7 +320,7 @@ fn alphabeta(game: Game, depth: usize, mut alpha: i32, beta: i32) -> i32 {
     if legal_board == 0 {
         let mut next_game = game.clone();
         next_game.now_turn.oppose();
-        return -alphabeta(next_game, depth - 1, -beta, -alpha);
+        return -alphabeta(next_game, depth, -beta, -alpha);
     }
 
     let mut mask: u64 = 0x8000000000000000;
@@ -333,9 +333,7 @@ fn alphabeta(game: Game, depth: usize, mut alpha: i32, beta: i32) -> i32 {
             next_game.now_turn.oppose();
 
             let eval = -alphabeta(next_game, depth - 1, -beta, -alpha);
-
             alpha = alpha.max(eval);
-
             if alpha >= beta {
                 break;
             }
@@ -355,7 +353,7 @@ fn search(game: &Game, depth: usize) -> u64 {
     let mut mask: u64 = 0x8000000000000000;
     let mut best_move: u64 = 0x0000000000000000;
 
-    let mut alpha = i32::MIN;
+    let mut alpha = i32::MIN + 1;
     let beta = i32::MAX;
 
     for _i in 0..board::SIZE {
@@ -392,7 +390,7 @@ fn read_buffer() -> Result<Vec<i32>, Box<dyn std::error::Error>> {
 
 fn main() {
     let mut game = Game::new(None);
-    let search_depth = 13;
+    let search_depth = 12;
 
     println!("PvC to 1, CvC to 2");
     let mut player_input = Vec::new();
@@ -401,15 +399,17 @@ fn main() {
             Ok(a) => a,
             Err(_) => {
                 println!("Failed to parse.");
-                break;
+                continue;
             }
         };
         if player_input.len() != 1 {
             println!("Input ONE numbers. (not {})", player_input.len());
-            break;
+            continue;
         }
-        if 1 <= player_input[0] && player_input[0] <= 2 {
+        if !(1 <= player_input[0] && player_input[0] <= 2) {
             println!("Input 1 or 2");
+            continue;
+        } else {
             break;
         }
     }
