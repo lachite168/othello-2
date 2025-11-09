@@ -43,6 +43,21 @@ impl Board {
         mask
     }
 
+    // 0-indexed
+    fn bit_to_crd(crd: u64) -> Vec<(i32, i32)> {
+        let mut ret = Vec::new();
+        let mut mask: u64 = 0x8000000000000000;
+        for i in 1..=board::SIZE {
+            if mask & crd != 0 {
+                let x = i % 8 - 1;
+                let y = i / 8;
+                ret.push((x, y));
+            }
+            mask <<= 1;
+        }
+        ret
+    }
+
     fn new(set: Option<(u64, u64)>) -> Self {
         // for standerd setting
         let (set_black, set_white) = match set {
@@ -248,24 +263,25 @@ impl Game {
         }
     }
 
-    // check: false is unsafe.
-    fn put(&mut self, x: i32, y: i32, check: bool) {
-        if !(0 <= x && x < board::WIDTH && 0 <= y && y < board::HEIGHT) {
-            panic!("({}, {}) is out of the board", x, y);
-        }
-        let crd = Board::crd_to_bit(x, y);
-        if check {
-            if !self.board.can_put(crd, self.now_turn.clone()) {
-                panic!("cannot put at ({}, {})", x, y);
-            }
-        }
-
+    fn put_crd(&mut self, crd: u64) {
         self.board.reverse(crd, self.now_turn.clone());
         self.now_turn.oppose();
 
         if self.board.is_pass(self.now_turn.clone()) {
             self.now_turn.oppose();
         }
+    }
+
+    fn put(&mut self, x: i32, y: i32) {
+        if !(0 <= x && x < board::WIDTH && 0 <= y && y < board::HEIGHT) {
+            panic!("({}, {}) is out of the board", x, y);
+        }
+        let crd = Board::crd_to_bit(x, y);
+        if !self.board.can_put(crd, self.now_turn.clone()) {
+            panic!("cannot put at ({}, {})", x, y);
+        }
+
+        self.put_crd(crd);
     }
 
     // from now_turn
@@ -370,18 +386,39 @@ fn search(game: &Game, depth: usize) -> u64 {
     best_move
 }
 
+fn read_buffer() -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+    let mut buffer = String::new();
+    std::io::stdin().read_line(&mut buffer)?;
+
+    let mut ret = Vec::new();
+    for e in buffer.trim().split_whitespace() {
+        let num: usize = e.parse()?;
+        ret.push(num);
+    }
+
+    Ok(ret)
+}
+
 fn main() {
-    let mut board = Board::new(Some((0, 0)));
-    let b1 = Board::crd_to_bit(3, 3);
-    let b2 = Board::crd_to_bit(4, 4);
-    let w1 = Board::crd_to_bit(3, 4);
-    let w2 = Board::crd_to_bit(4, 3);
-    board.print();
-    board.black_board |= b1 | b2;
-    board.print();
-    board.white_board |= w1 | w2;
-    board.print();
-    let crd = Board::crd_to_bit(2, 4);
-    board.reverse(crd, Color::Black);
-    board.print();
+    let mut game = Game::new(None);
+    let search_depth = 10;
+
+    game.board.print();
+    while !game.board.is_game_over() {
+        if game.now_turn == Color::Black {
+            let crd = search(&game, search_depth);
+            game.put_crd(crd);
+            println!("CPU (Black: x) > ");
+            // let (x, y) = Board::bit_to_crd(crd)[0];
+            // println!("{} {}", x, y);
+            game.board.print();
+        } else if game.now_turn == Color::White {
+            let crd = search(&game, search_depth);
+            game.put_crd(crd);
+            println!("CPU (White: o) > ");
+            // let (x, y) = Board::bit_to_crd(crd)[0];
+            // println!("{} {}", x, y);
+            game.board.print();
+        }
+    }
 }
