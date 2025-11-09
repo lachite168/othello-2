@@ -49,11 +49,11 @@ impl Board {
         let mut mask: u64 = 0x8000000000000000;
         for i in 1..=board::SIZE {
             if mask & crd != 0 {
-                let x = i % 8 - 1;
-                let y = i / 8;
+                let x = (i - 1) % 8;
+                let y = (i - 1) / 8;
                 ret.push((x, y));
             }
-            mask <<= 1;
+            mask >>= 1;
         }
         ret
     }
@@ -100,7 +100,7 @@ impl Board {
         let vertical_watch_board = opponent_board & 0x00ffffffffffff00;
         let all_side_watch_board = opponent_board & 0x007e7e7e7e7e7e00;
         let blank_board = !(player_board | opponent_board);
-        let mut legal_board = 0;
+        let mut legal_board;
 
         // left
         let mut tmp_board = horizontal_watch_board & (player_board << 1);
@@ -144,14 +144,14 @@ impl Board {
         }
         legal_board |= blank_board & (tmp_board << 9);
 
-        // up-right
+        // down-right
         let mut tmp_board = all_side_watch_board & (player_board >> 7);
         for _ in 0..5 {
             tmp_board |= all_side_watch_board & (tmp_board >> 7);
         }
         legal_board |= blank_board & (tmp_board >> 7);
 
-        // up-left
+        // down-left
         let mut tmp_board = all_side_watch_board & (player_board >> 9);
         for _ in 0..5 {
             tmp_board |= all_side_watch_board & (tmp_board >> 9);
@@ -297,7 +297,8 @@ impl Game {
     }
 }
 
-fn alphabeta(game: Game, depth: usize, alpha: i32, beta: i32) -> i32 {
+// from black
+fn alphabeta(game: Game, depth: usize, mut alpha: i32, mut beta: i32) -> i32 {
     if depth == 0 || game.board.is_game_over() {
         return game.board.evaluate();
     }
@@ -315,7 +316,7 @@ fn alphabeta(game: Game, depth: usize, alpha: i32, beta: i32) -> i32 {
             let mut mask: u64 = 0x8000000000000000;
             let mut max_eval = i32::MIN;
             for _i in 0..board::SIZE {
-                let crd = mask & game.board.legal_board(game.now_turn.clone());
+                let crd = mask & legal_board;
                 if crd != 0 {
                     let mut next_game = game.clone();
                     next_game.board.reverse(crd, next_game.now_turn.clone());
@@ -324,6 +325,10 @@ fn alphabeta(game: Game, depth: usize, alpha: i32, beta: i32) -> i32 {
                     let tmp_eval = alphabeta(next_game, depth - 1, alpha, beta);
 
                     max_eval = max_eval.max(tmp_eval);
+                    alpha = alpha.max(tmp_eval);
+                    if alpha >= beta {
+                        break;
+                    }
                 }
                 mask >>= 1;
             }
@@ -333,7 +338,7 @@ fn alphabeta(game: Game, depth: usize, alpha: i32, beta: i32) -> i32 {
             let mut mask: u64 = 0x8000000000000000;
             let mut min_eval = i32::MAX;
             for _i in 0..board::SIZE {
-                let crd = mask & game.board.legal_board(game.now_turn.clone());
+                let crd = mask & legal_board;
                 if crd != 0 {
                     let mut next_game = game.clone();
                     next_game.board.reverse(crd, next_game.now_turn.clone());
@@ -342,6 +347,10 @@ fn alphabeta(game: Game, depth: usize, alpha: i32, beta: i32) -> i32 {
                     let tmp_eval = alphabeta(next_game, depth - 1, alpha, beta);
 
                     min_eval = min_eval.min(tmp_eval);
+                    beta = beta.min(min_eval);
+                    if alpha >= beta {
+                        break;
+                    }
                 }
                 mask >>= 1;
             }
@@ -401,23 +410,31 @@ fn read_buffer() -> Result<Vec<usize>, Box<dyn std::error::Error>> {
 
 fn main() {
     let mut game = Game::new(None);
-    let search_depth = 10;
+    let search_depth = 12;
 
     game.board.print();
     while !game.board.is_game_over() {
-        if game.now_turn == Color::Black {
+        if game.board.is_pass(game.now_turn.clone()) {
+            match game.now_turn {
+                Color::Black => println!("CPU (Black: x) must pass."),
+                Color::White => println!("CPU (White: o) must pass"),
+                Color::Empty => panic!("now_turn is Empty"),
+            }
+            game.now_turn.oppose();
+            game.board.print();
+        } else if game.now_turn == Color::Black {
             let crd = search(&game, search_depth);
             game.put_crd(crd);
             println!("CPU (Black: x) > ");
-            // let (x, y) = Board::bit_to_crd(crd)[0];
-            // println!("{} {}", x, y);
+            let (x, y) = Board::bit_to_crd(crd)[0];
+            println!("{} {}", x, y);
             game.board.print();
         } else if game.now_turn == Color::White {
             let crd = search(&game, search_depth);
             game.put_crd(crd);
             println!("CPU (White: o) > ");
-            // let (x, y) = Board::bit_to_crd(crd)[0];
-            // println!("{} {}", x, y);
+            let (x, y) = Board::bit_to_crd(crd)[0];
+            println!("{} {}", x, y);
             game.board.print();
         }
     }
