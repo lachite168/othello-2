@@ -275,7 +275,7 @@ impl Game {
     fn new(set: Option<(u64, u64)>) -> Self {
         Game {
             now_turn: Color::Black,
-            value: i32::MIN,
+            value: i32::MIN + 1,
             board: Board::new(set),
         }
     }
@@ -360,7 +360,7 @@ impl Search {
         };
         let low = match self.trans_tbl_low.get(&game) {
             Some(l) => l.clone(),
-            None => i32::MIN,
+            None => i32::MIN + 1,
         };
 
         if up == low {
@@ -381,7 +381,7 @@ impl Search {
 
         let mut mask: u64 = 0x8000000000000000;
         let mut child_nodes = Vec::new();
-        let mut max_score = i32::MIN;
+        let mut max_score = i32::MIN + 1;
 
         for _i in 0..board::SIZE {
             let crd = mask & legal_board;
@@ -433,7 +433,7 @@ impl Search {
         };
         let low = match self.trans_tbl_low.get(&game) {
             Some(l) => l.clone(),
-            None => i32::MIN,
+            None => i32::MIN + 1,
         };
 
         if up == low {
@@ -453,7 +453,7 @@ impl Search {
 
         let mut mask: u64 = 0x8000000000000000;
         let mut child_nodes = Vec::new();
-        let mut max_score = i32::MIN;
+        let mut max_score = i32::MIN + 1;
 
         for _i in 0..board::SIZE {
             let crd = mask & legal_board;
@@ -548,7 +548,7 @@ impl Search {
         let mut best_move= 0x0000000000000000;
         
         for search_depth in start_depth..=depth {
-            alpha = i32::MIN;
+            alpha = i32::MIN + 1;
             beta = i32::MAX;
             if child_nodes.len() > 1 {
                 for node in child_nodes.iter_mut() {
