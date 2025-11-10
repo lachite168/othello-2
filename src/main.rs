@@ -1,4 +1,4 @@
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 enum Color {
     Empty,
     Black,
@@ -31,7 +31,7 @@ mod board {
     ];
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
 struct Board {
     black_board: u64,
     white_board: u64,
@@ -268,7 +268,7 @@ impl Board {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
 struct Game {
     now_turn: Color,
     board: Board,
@@ -313,23 +313,35 @@ impl Game {
     }
 }
 mod search {
-    const HIT_BONUS: i32 = 256000;
+    pub const HIT_BONUS: i32 = 256000;
 }
 
 struct Search {
-    trans_tbl_up: std::collections::HashMap<Game, i32>,
-    trans_tbl_low: std::collections::HashMap<Game, i32>,
-    former_trans_tbl_up: std::collections::HashMap<Game, i32>,
-    former_trans_tbl_low: std::collections::HashMap<Game, i32>,
+    trans_tbl_up: fxhash::FxHashMap<Game, i32>,
+    trans_tbl_low: fxhash::FxHashMap<Game, i32>,
+    former_trans_tbl_up: fxhash::FxHashMap<Game, i32>,
+    former_trans_tbl_low: fxhash::FxHashMap<Game, i32>,
 }
 
 impl Search {
     fn new() -> Self {
         Search {
-            trans_tbl_up: std::collections::HashMap::new(),
-            trans_tbl_low: std::collections::HashMap::new(),
-            former_trans_tbl_up: std::collections::HashMap::new(),
-            former_trans_tbl_low: std::collections::HashMap::new(),
+            trans_tbl_up: fxhash::FxHashMap::default(),
+            trans_tbl_low: fxhash::FxHashMap::default(),
+            former_trans_tbl_up: fxhash::FxHashMap::default(),
+            former_trans_tbl_low: fxhash::FxHashMap::default(),
+        }
+    }
+
+    fn move_ordering(&self, game: &Game) -> i32 {
+        match self.former_trans_tbl_up.get(&game) {
+            Some(up) => search::HIT_BONUS - up,
+            None => { 
+                match self.former_trans_tbl_low.get(&game) {
+                    Some(low) => search::HIT_BONUS - low,
+                    None => - game.evaluate()
+                }
+            }
         }
     }
 
