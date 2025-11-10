@@ -237,6 +237,10 @@ impl Board {
         eval
     }
 
+    fn hash(&self) -> u128 {
+        ((self.black_board as u128) << 64) | self.white_board as u128
+    }
+
     fn print(&self) {
         print!("  ");
         for v in 0..board::WIDTH {
@@ -308,71 +312,92 @@ impl Game {
         }
     }
 }
-
-// from now_turn
-fn alphabeta(game: Game, depth: usize, mut alpha: i32, beta: i32) -> i32 {
-    if depth == 0 || game.board.is_game_over() {
-        return game.evaluate();
-    }
-
-    let legal_board = game.board.legal_board(game.now_turn.clone());
-
-    if legal_board == 0 {
-        let mut next_game = game.clone();
-        next_game.now_turn.oppose();
-        return -alphabeta(next_game, depth, -beta, -alpha);
-    }
-
-    let mut mask: u64 = 0x8000000000000000;
-
-    for _i in 0..board::SIZE {
-        let crd = mask & legal_board;
-        if crd != 0 {
-            let mut next_game = game.clone();
-            next_game.board.reverse(crd, next_game.now_turn.clone());
-            next_game.now_turn.oppose();
-
-            let eval = -alphabeta(next_game, depth - 1, -beta, -alpha);
-            alpha = alpha.max(eval);
-            if alpha >= beta {
-                break;
-            }
-        }
-        mask >>= 1;
-    }
-
-    alpha
+mod search {
+    const HIT_BONUS: i32 = 256000;
 }
 
-fn search(game: &Game, depth: usize) -> u64 {
-    let legal_board = game.board.legal_board(game.now_turn.clone());
-    if legal_board == 0 {
-        panic!("CPU cannot put anywhere.");
-    }
+struct Search {
+    trans_tbl_up: std::collections::HashMap<Game, i32>,
+    trans_tbl_low: std::collections::HashMap<Game, i32>,
+    former_trans_tbl_up: std::collections::HashMap<Game, i32>,
+    former_trans_tbl_low: std::collections::HashMap<Game, i32>,
+}
 
-    let mut mask: u64 = 0x8000000000000000;
-    let mut best_move: u64 = 0x0000000000000000;
-
-    let mut alpha = i32::MIN + 1;
-    let beta = i32::MAX;
-
-    for _i in 0..board::SIZE {
-        let crd = mask & legal_board;
-        if crd != 0 {
-            let mut next_game = game.clone();
-            next_game.board.reverse(crd, next_game.now_turn.clone());
-            next_game.now_turn.oppose();
-
-            let eval = -alphabeta(next_game, depth - 1, -beta, -alpha);
-            if eval >= alpha {
-                best_move = crd;
-                alpha = eval;
-            }
+impl Search {
+    fn new() -> Self {
+        Search {
+            trans_tbl_up: std::collections::HashMap::new(),
+            trans_tbl_low: std::collections::HashMap::new(),
+            former_trans_tbl_up: std::collections::HashMap::new(),
+            former_trans_tbl_low: std::collections::HashMap::new(),
         }
-        mask >>= 1;
     }
 
-    best_move
+    // from now_turn
+    fn alphabeta(&mut self, game: Game, depth: usize, mut alpha: i32, beta: i32) -> i32 {
+        if depth == 0 || game.board.is_game_over() {
+            return game.evaluate();
+        }
+
+        let legal_board = game.board.legal_board(game.now_turn.clone());
+
+        if legal_board == 0 {
+            let mut next_game = game.clone();
+            next_game.now_turn.oppose();
+            return -self.alphabeta(next_game, depth, -beta, -alpha);
+        }
+
+        let mut mask: u64 = 0x8000000000000000;
+
+        for _i in 0..board::SIZE {
+            let crd = mask & legal_board;
+            if crd != 0 {
+                let mut next_game = game.clone();
+                next_game.board.reverse(crd, next_game.now_turn.clone());
+                next_game.now_turn.oppose();
+
+                let eval = -self.alphabeta(next_game, depth - 1, -beta, -alpha);
+                alpha = alpha.max(eval);
+                if alpha >= beta {
+                    break;
+                }
+            }
+            mask >>= 1;
+        }
+
+        alpha
+    }
+
+    fn search(&mut self, game: &Game, depth: usize) -> u64 {
+        let legal_board = game.board.legal_board(game.now_turn.clone());
+        if legal_board == 0 {
+            panic!("CPU cannot put anywhere.");
+        }
+
+        let mut mask: u64 = 0x8000000000000000;
+        let mut best_move: u64 = 0x0000000000000000;
+
+        let mut alpha = i32::MIN + 1;
+        let beta = i32::MAX;
+
+        for _i in 0..board::SIZE {
+            let crd = mask & legal_board;
+            if crd != 0 {
+                let mut next_game = game.clone();
+                next_game.board.reverse(crd, next_game.now_turn.clone());
+                next_game.now_turn.oppose();
+
+                let eval = -self.alphabeta(next_game, depth - 1, -beta, -alpha);
+                if eval >= alpha {
+                    best_move = crd;
+                    alpha = eval;
+                }
+            }
+            mask >>= 1;
+        }
+
+        best_move
+    }
 }
 
 fn read_buffer() -> Result<Vec<i32>, Box<dyn std::error::Error>> {
@@ -389,8 +414,9 @@ fn read_buffer() -> Result<Vec<i32>, Box<dyn std::error::Error>> {
 }
 
 fn main() {
+    let mut search = Search::new();
     let mut game = Game::new(None);
-    let search_depth = 12;
+    let search_depth = 11;
 
     println!("PvC to 1, CvC to 2");
     let mut player_input = Vec::new();
@@ -455,7 +481,7 @@ fn main() {
                 game.board.print();
             } else if game.now_turn.clone() == Color::White {
                 // CPU turn
-                let crd = search(&game, search_depth);
+                let crd = search.search(&game, search_depth);
                 game.put_crd(crd);
                 println!("CPU (White: o) > ");
                 let (x, y) = Board::bit_to_crd(crd)[0];
@@ -466,7 +492,7 @@ fn main() {
         // CvC
         game.board.print();
         while !game.board.is_game_over() {
-            let crd = search(&game, search_depth);
+            let crd = search.search(&game, search_depth);
             game.put_crd(crd);
             if game.now_turn == Color::Black {
                 println!("CPU (Black: x) > ");
