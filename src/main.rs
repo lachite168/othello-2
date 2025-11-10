@@ -339,12 +339,10 @@ impl Search {
     fn move_ordering(&self, game: &Game) -> i32 {
         match self.former_trans_tbl_up.get(&game) {
             Some(up) => search::HIT_BONUS - up,
-            None => { 
-                match self.former_trans_tbl_low.get(&game) {
-                    Some(low) => search::HIT_BONUS - low,
-                    None => - game.evaluate()
-                }
-            }
+            None => match self.former_trans_tbl_low.get(&game) {
+                Some(low) => search::HIT_BONUS - low,
+                None => -game.evaluate(),
+            },
         }
     }
 
@@ -369,7 +367,6 @@ impl Search {
 
         alpha = alpha.max(low);
         beta = beta.min(up);
-
 
         let legal_board = game.board.legal_board(game.now_turn.clone());
 
@@ -404,7 +401,7 @@ impl Search {
             let eval = -self.negaalpha(&node, depth - 1, -beta, -alpha);
             if eval >= beta {
                 if eval > 256 {
-                    self.trans_tbl_low.insert(game.clone() , eval);
+                    self.trans_tbl_low.insert(game.clone(), eval);
                 }
                 return eval;
             }
@@ -482,8 +479,7 @@ impl Search {
             }
             alpha = alpha.max(eval);
             max_score = max_score.max(eval);
-        }
-;
+        };
         for node in child_nodes {
             let mut eval = -self.negaalpha(&node, depth - 1, -alpha - 1, -alpha);
             if eval >= beta {
@@ -516,7 +512,6 @@ impl Search {
     }
 
     fn search(&mut self, game: &Game, depth: usize) -> u64 {
-
         self.trans_tbl_up.clear();
         self.trans_tbl_low.clear();
         self.former_trans_tbl_up.clear();
@@ -543,10 +538,10 @@ impl Search {
 
         let start_depth = std::cmp::max(1, depth - 3);
         let mut alpha;
-        let mut beta; 
+        let mut beta;
         let mut score;
-        let mut best_move= 0x0000000000000000;
-        
+        let mut best_move = 0x0000000000000000;
+
         for search_depth in start_depth..=depth {
             alpha = i32::MIN + 1;
             beta = i32::MAX;
@@ -676,7 +671,6 @@ fn main() {
                 println!("{} {}", x, y);
             }
         }
-    
     } else if player_input[0] == 2 {
         // CvC
         game.board.print();
