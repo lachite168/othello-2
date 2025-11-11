@@ -24,10 +24,14 @@ mod board {
     pub const HEIGHT: i32 = 8;
     pub const SIZE: i32 = WIDTH * HEIGHT;
     pub const EVAL: [i32; SIZE as usize] = [
-        2714, 147, 69, -18, -18, 69, 147, 2714, 147, -577, -186, -153, -153, -186, -577, 147, 69,
-        -186, -379, -122, -122, -379, -186, 69, -18, -153, -122, -169, -169, -122, -153, -18, -18,
-        -153, -122, -169, -169, -122, -153, -18, 69, -186, -379, -122, -122, -379, -186, 69, 147,
-        -577, -186, -153, -153, -186, -577, 147, 2714, 147, 69, -18, -18, 69, 147, 2714,
+        2714, 147, 69, -18, -18, 69, 147, 2714,
+        147, -577, -186, -153, -153, -186, -577, 147,
+        69, -186, -379, -122, -122, -379, -186, 69,
+        -18, -153, -122, -169, -169, -122, -153, -18,
+        -18, -153, -122, -169, -169, -122, -153, -18,
+        69, -186, -379, -122, -122, -379, -186, 69,
+        147, -577, -186, -153, -153, -186, -577, 147,
+        2714, 147, 69, -18, -18, 69, 147, 2714,
     ];
 }
 
@@ -601,7 +605,7 @@ fn main() {
     let mut game = Game::new(None);
     let search_depth = 7;
 
-    println!("PvC to 1, CvC to 2");
+    println!("PvC (Player: Black) to 1, PvC (Player: White) to 2, CvC to 3");
     let mut player_input = Vec::new();
     loop {
         player_input = match read_buffer() {
@@ -615,8 +619,8 @@ fn main() {
             println!("Input ONE numbers. (not {})", player_input.len());
             continue;
         }
-        if !(1 <= player_input[0] && player_input[0] <= 2) {
-            println!("Input 1 or 2");
+        if !(1 <= player_input[0] && player_input[0] <= 3) {
+            println!("Input 1 or 2 or 3");
             continue;
         } else {
             break;
@@ -624,7 +628,7 @@ fn main() {
     }
 
     if player_input[0] == 1 {
-        // PvC
+        // PvC (Player Black)
         game.board.print();
         while !game.board.is_game_over() {
             if game.now_turn == Color::Black {
@@ -672,7 +676,58 @@ fn main() {
                 game.board.print();
             }
         }
+
     } else if player_input[0] == 2 {
+        // PvC (Player White)
+        game.board.print();
+        while !game.board.is_game_over() {
+            if game.now_turn == Color::Black {
+                // CPU turn
+                let crd = search.search(&game, search_depth);
+                game.put_crd(crd);
+                println!("CPU (Black: x) > ");
+                let (x, y) = Board::bit_to_crd(crd)[0];
+                println!("{} {}", x, y);
+                game.board.print();
+            } else if game.now_turn.clone() == Color::White {
+                // player turn
+                println!("You (White: o) > ");
+                let player_input = match read_buffer() {
+                    Ok(a) => a,
+                    Err(_) => {
+                        println!("Failed to parse.");
+                        continue;
+                    }
+                };
+                if player_input.len() != 2 {
+                    println!("Input TWO numbers. (not {})", player_input.len());
+                    continue;
+                }
+                if !(0 <= player_input[0]
+                    && player_input[0] < board::WIDTH
+                    && 0 <= player_input[0]
+                    && player_input[1] < board::HEIGHT)
+                {
+                    println!(
+                        "({}, {}) is out of the board",
+                        player_input[0], player_input[1]
+                    );
+                    continue;
+                }
+                let crd = Board::crd_to_bit(player_input[0], player_input[1]);
+                if !game.board.can_put(crd, game.now_turn) {
+                    println!(
+                        "You cannot put at ({}, {})",
+                        player_input[0], player_input[1]
+                    );
+                    continue;
+                }
+                game.put_crd(crd);
+                game.board.print();
+            }
+        }
+
+    } else if player_input[0] == 3 {
         // CvC
         game.board.print();
         while !game.board.is_game_over() {
