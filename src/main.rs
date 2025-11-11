@@ -1,4 +1,4 @@
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Color {
     Empty,
     Black,
@@ -599,7 +599,7 @@ fn read_buffer() -> Result<Vec<i32>, Box<dyn std::error::Error>> {
 fn main() {
     let mut search = Search::new();
     let mut game = Game::new(None);
-    let search_depth = 10;
+    let search_depth = 7;
 
     println!("PvC to 1, CvC to 2");
     let mut player_input = Vec::new();
@@ -669,6 +669,7 @@ fn main() {
                 println!("CPU (White: o) > ");
                 let (x, y) = Board::bit_to_crd(crd)[0];
                 println!("{} {}", x, y);
+                game.board.print();
             }
         }
     } else if player_input[0] == 2 {
