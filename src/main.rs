@@ -226,6 +226,12 @@ impl Board {
             self.white_board.count_ones() as i32,
         )
     }
+
+    fn get_index(&self) -> i32 {
+        let (black, white) = self.get_result();
+        black + white
+    }
+
     // from black
     fn evaluate(&self) -> i32 {
         let mut eval = 0;
@@ -307,6 +313,16 @@ impl Game {
         self.put_crd(crd);
     }
     */
+
+    // from now_turn
+    fn get_result(&self) -> i32 {
+        let (black, white) = self.board.get_result();
+        match self.now_turn {
+            Color::Black => black - white,
+            Color::White => white - black,
+            Color::Empty => panic!("now_turn is Empty."),
+        }
+    }
 
     // from now_turn
     fn evaluate(&self) -> i32 {
@@ -515,6 +531,172 @@ impl Search {
         max_score
     }
 
+    // from now_turn
+    fn last_negaalpha(&mut self, game: &Game, depth: u32, mut alpha: i32, mut beta: i32) -> i32 {
+        if depth == 0 || game.board.is_game_over() {
+            return game.get_result();
+        }
+
+        let up = match self.trans_tbl_up.get(&game) {
+            Some(u) => u.clone(),
+            None => i32::MAX,
+        };
+        let low = match self.trans_tbl_low.get(&game) {
+            Some(l) => l.clone(),
+            None => i32::MIN + 1,
+        };
+
+        if up == low {
+            return up;
+        }
+
+        alpha = alpha.max(low);
+        beta = beta.min(up);
+
+        let legal_board = game.board.legal_board(game.now_turn.clone());
+
+        if legal_board == 0 {
+            let mut next_game = game.clone();
+            next_game.now_turn.oppose();
+            return -self.last_negaalpha(&next_game, depth, -beta, -alpha);
+        }
+
+        let mut mask: u64 = 0x8000000000000000;
+        let mut child_nodes = Vec::new();
+        let mut max_score = i32::MIN + 1;
+
+        for _i in 0..board::SIZE {
+            let crd = mask & legal_board;
+            if crd != 0 {
+                let mut next_game = game.clone();
+                next_game.board.reverse(crd, next_game.now_turn.clone());
+                next_game.now_turn.oppose();
+
+                next_game.value = self.move_ordering(&next_game);
+                child_nodes.push(next_game);
+            }
+            mask >>= 1;
+        }
+
+        if child_nodes.len() > 1 {
+            child_nodes.sort_by_key(|g| std::cmp::Reverse(g.value));
+        }
+
+        for node in child_nodes {
+            let eval = -self.last_negaalpha(&node, depth - 1, -beta, -alpha);
+            if eval >= beta {
+                if eval > 256 {
+                    self.trans_tbl_low.insert(game.clone(), eval);
+                }
+                return eval;
+            }
+            alpha = alpha.max(eval);
+            max_score = max_score.max(eval);
+        }
+
+        if max_score < alpha {
+            self.trans_tbl_up.insert(game.clone(), max_score);
+        } else {
+            self.trans_tbl_up.insert(game.clone(), max_score);
+            self.trans_tbl_low.insert(game.clone(), max_score);
+        }
+
+        max_score
+    }
+
+    // from now_turn
+    fn last_negascout(&mut self, game: &Game, depth: u32, mut alpha: i32, mut beta: i32) -> i32 {
+        if depth == 0 || game.board.is_game_over() {
+            return game.get_result();
+        }
+
+        let up = match self.trans_tbl_up.get(&game) {
+            Some(u) => u.clone(),
+            None => i32::MAX,
+        };
+        let low = match self.trans_tbl_low.get(&game) {
+            Some(l) => l.clone(),
+            None => i32::MIN + 1,
+        };
+
+        if up == low {
+            return up;
+        }
+
+        alpha = alpha.max(low);
+        beta = beta.min(up);
+
+        let legal_board = game.board.legal_board(game.now_turn.clone());
+
+        if legal_board == 0 {
+            let mut next_game = game.clone();
+            next_game.now_turn.oppose();
+            return -self.last_negascout(&next_game, depth, -beta, -alpha);
+        }
+
+        let mut mask: u64 = 0x8000000000000000;
+        let mut child_nodes = Vec::new();
+        let mut max_score = i32::MIN + 1;
+
+        for _i in 0..board::SIZE {
+            let crd = mask & legal_board;
+            if crd != 0 {
+                let mut next_game = game.clone();
+                next_game.board.reverse(crd, next_game.now_turn.clone());
+                next_game.now_turn.oppose();
+
+                next_game.value = self.move_ordering(&next_game);
+                child_nodes.push(next_game);
+            }
+            mask >>= 1;
+        }
+
+        if child_nodes.len() > 1 {
+            child_nodes.sort_by_key(|g| std::cmp::Reverse(g.value));
+        }
+
+        {
+            let eval = -self.last_negascout(&child_nodes[0], depth - 1, -beta, -alpha);
+            if eval >= beta {
+                if eval > 256 {
+                    self.trans_tbl_low.insert(game.clone(), eval);
+                }
+                return eval;
+            }
+            alpha = alpha.max(eval);
+            max_score = max_score.max(eval);
+        };
+        for node in child_nodes {
+            let mut eval = -self.last_negaalpha(&node, depth - 1, -alpha - 1, -alpha);
+            if eval >= beta {
+                if eval > 256 {
+                    self.trans_tbl_low.insert(game.clone(), eval);
+                }
+                return eval;
+            }
+            if eval > alpha {
+                alpha = eval;
+                eval = -self.last_negascout(&node, depth - 1, -beta, -alpha);
+                if eval >= beta {
+                    if eval > 256 {
+                        self.trans_tbl_low.insert(game.clone(), eval);
+                    }
+                    return eval;
+                }
+            }
+            alpha = alpha.max(eval);
+            max_score = max_score.max(eval);
+        }
+        if max_score < alpha {
+            self.trans_tbl_up.insert(game.clone(), max_score);
+        } else {
+            self.trans_tbl_up.insert(game.clone(), max_score);
+            self.trans_tbl_low.insert(game.clone(), max_score);
+        }
+
+        max_score
+    }
+
     fn search(&mut self, game: &Game, depth: u32) -> u64 {
         self.trans_tbl_up.clear();
         self.trans_tbl_low.clear();
@@ -546,41 +728,86 @@ impl Search {
         let mut score;
         let mut best_move = 0x0000000000000000;
 
-        for search_depth in start_depth..=depth {
-            alpha = i32::MIN + 1;
-            beta = i32::MAX;
-            if child_nodes.len() > 1 {
-                for node in child_nodes.iter_mut() {
-                    let tmp_value = self.move_ordering(&node.0);
-                    node.0.value = tmp_value;
+        if board::SIZE - game.board.get_index() > depth as i32 {
+
+            // normal
+            for search_depth in start_depth..=depth {
+                alpha = i32::MIN + 1;
+                beta = i32::MAX;
+                if child_nodes.len() > 1 {
+                    for node in child_nodes.iter_mut() {
+                        let tmp_value = self.move_ordering(&node.0);
+                        node.0.value = tmp_value;
+                    }
+                    child_nodes.sort_by_key(|g| std::cmp::Reverse(g.0.value));
                 }
-                child_nodes.sort_by_key(|g| std::cmp::Reverse(g.0.value));
-            }
 
-            {
-                score = -self.negascout(&child_nodes[0].0, search_depth - 1, -beta, -alpha);
-                alpha = score;
-                best_move = child_nodes[0].1;
-            }
-
-            for node in child_nodes.iter() {
-                score = -self.negaalpha(&node.0, search_depth - 1, -alpha - 1, -alpha);
-                if alpha < score {
+                {
+                    score = -self.negascout(&child_nodes[0].0, search_depth - 1, -beta, -alpha);
                     alpha = score;
-                    score = -self.negascout(&node.0, search_depth - 1, -beta, -alpha);
-                    best_move = node.1;
+                    best_move = child_nodes[0].1;
                 }
-                alpha = alpha.max(score);
+
+                for node in child_nodes.iter() {
+                    score = -self.negaalpha(&node.0, search_depth - 1, -alpha - 1, -alpha);
+                    if alpha < score {
+                        alpha = score;
+                        score = -self.negascout(&node.0, search_depth - 1, -beta, -alpha);
+                        best_move = node.1;
+                    }
+                    alpha = alpha.max(score);
+                }
+
+                std::mem::swap(&mut self.trans_tbl_up, &mut self.former_trans_tbl_up);
+                self.trans_tbl_up.clear();
+                std::mem::swap(&mut self.trans_tbl_low, &mut self.former_trans_tbl_low);
+                self.trans_tbl_low.clear();
             }
 
-            std::mem::swap(&mut self.trans_tbl_up, &mut self.former_trans_tbl_up);
-            self.trans_tbl_up.clear();
-            std::mem::swap(&mut self.trans_tbl_low, &mut self.former_trans_tbl_low);
-            self.trans_tbl_low.clear();
-        }
+            if best_move == 0x0000000000000000 {
+                panic!("Search failed.");
+            }
+        
+        } else {
 
-        if best_move == 0x0000000000000000 {
-            panic!("Search failed.");
+            // last
+            for search_depth in start_depth..=depth {
+                alpha = i32::MIN + 1;
+                beta = i32::MAX;
+                if child_nodes.len() > 1 {
+                    for node in child_nodes.iter_mut() {
+                        let tmp_value = self.move_ordering(&node.0);
+                        node.0.value = tmp_value;
+                    }
+                    child_nodes.sort_by_key(|g| std::cmp::Reverse(g.0.value));
+                }
+
+                {
+                    score = -self.last_negascout(&child_nodes[0].0, search_depth - 1, -beta, -alpha);
+                    alpha = score;
+                    best_move = child_nodes[0].1;
+                }
+
+                for node in child_nodes.iter() {
+                    score = -self.last_negaalpha(&node.0, search_depth - 1, -alpha - 1, -alpha);
+                    if alpha < score {
+                        alpha = score;
+                        score = -self.last_negascout(&node.0, search_depth - 1, -beta, -alpha);
+                        best_move = node.1;
+                    }
+                    alpha = alpha.max(score);
+                }
+
+                std::mem::swap(&mut self.trans_tbl_up, &mut self.former_trans_tbl_up);
+                self.trans_tbl_up.clear();
+                std::mem::swap(&mut self.trans_tbl_low, &mut self.former_trans_tbl_low);
+                self.trans_tbl_low.clear();
+            }
+
+            if best_move == 0x0000000000000000 {
+                panic!("Search failed.");
+            }
+
         }
 
         best_move
@@ -603,7 +830,7 @@ fn read_buffer() -> Result<Vec<i32>, Box<dyn std::error::Error>> {
 fn main() {
     let mut search = Search::new();
     let mut game = Game::new(None);
-    let search_depth = 7;
+    let search_depth = 11;
 
     println!("PvC (Player: Black) to 1, PvC (Player: White) to 2, CvC to 3");
     let mut player_input = Vec::new();
@@ -676,6 +903,14 @@ fn main() {
                 game.board.print();
             }
         }
+        let (black, white) = game.board.get_result();
+        if black > white {
+            println!("You Win!");
+        } else if black == white {
+            println!("Draw...");
+        } else if black < white {
+            println!("You lose...");
+        }
 
     } else if player_input[0] == 2 {
         // PvC (Player White)
@@ -725,6 +960,14 @@ fn main() {
                 game.put_crd(crd);
                 game.board.print();
             }
+        }
+        let (black, white) = game.board.get_result();
+        if white > black {
+            println!("You Win!");
+        } else if black == white {
+            println!("Draw...");
+        } else if black < white {
+            println!("You lose...");
         }
 
     } else if player_input[0] == 3 {
