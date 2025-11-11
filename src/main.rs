@@ -289,7 +289,7 @@ impl Game {
         }
     }
 
-    // 便利かもと思って作ったけど使わなかった
+    // 便利かもと思って作ったけど使わなかった.
     /*
     fn put(&mut self, x: i32, y: i32) {
         if !(0 <= x && x < board::WIDTH && 0 <= y && y < board::HEIGHT) {
@@ -347,7 +347,7 @@ impl Search {
     }
 
     // from now_turn
-    fn negaalpha(&mut self, game: &Game, depth: usize, mut alpha: i32, mut beta: i32) -> i32 {
+    fn negaalpha(&mut self, game: &Game, depth: u32, mut alpha: i32, mut beta: i32) -> i32 {
         if depth == 0 || game.board.is_game_over() {
             return game.evaluate();
         }
@@ -419,7 +419,7 @@ impl Search {
         max_score
     }
 
-    fn negascout(&mut self, game: &Game, depth: usize, mut alpha: i32, mut beta: i32) -> i32 {
+    fn negascout(&mut self, game: &Game, depth: u32, mut alpha: i32, mut beta: i32) -> i32 {
         if depth == 0 || game.board.is_game_over() {
             return game.evaluate();
         }
@@ -511,7 +511,7 @@ impl Search {
         max_score
     }
 
-    fn search(&mut self, game: &Game, depth: usize) -> u64 {
+    fn search(&mut self, game: &Game, depth: u32) -> u64 {
         self.trans_tbl_up.clear();
         self.trans_tbl_low.clear();
         self.former_trans_tbl_up.clear();
@@ -599,7 +599,7 @@ fn read_buffer() -> Result<Vec<i32>, Box<dyn std::error::Error>> {
 fn main() {
     let mut search = Search::new();
     let mut game = Game::new(None);
-    let search_depth = 11;
+    let search_depth = 10;
 
     println!("PvC to 1, CvC to 2");
     let mut player_input = Vec::new();
